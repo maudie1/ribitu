@@ -1393,6 +1393,21 @@ document.addEventListener("keydown", event => {
 });
 
 init();
+
+// Re-check open link pages after a password rotation. No changes to content or media URLs.
+let thekSessionChecking = false;
+async function checkThekSession(){
+  if(location.origin !== "https://ribitu.kr" || document.hidden || thekSessionChecking)return;
+  thekSessionChecking=true;
+  try{
+    const res=await fetch(SESSION_URL,{cache:"no-store",credentials:"include"});
+    if(res.status===401||res.status===403)location.replace(LOGIN_URL);
+  }catch{}finally{thekSessionChecking=false}
+}
+window.addEventListener("focus",checkThekSession);
+window.addEventListener("pageshow",checkThekSession);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkThekSession()});
+setInterval(checkThekSession,60000);
 </script>
 </body>
 </html>
