@@ -74,9 +74,27 @@ function deletedList(){
  return rows
  })
 }
+function permanent(number,index){
+ if(dirty())return tell('먼저 상단 변경 저장을 눌러주세요.');
+ run(async()=>{
+   const request={number,index,etag:revision};
+   const view=await api('purgePreview',request);
+   const lines=[number+'번 '+view.name+' · 영구 삭제','삭제할 파일',...view.files];
+   if(!view.files.length)lines.push('없음 · 기록만 삭제');
+   if(view.keep.length)lines.push('공유 중이라 보존할 파일',...view.keep);
+   if(view.other)lines.push('현재 사용 중인 시그는 유지됩니다.',view.other.name,...[view.other.image,view.other.audio].filter(Boolean).map(v=>v.split('/').pop()));
+   lines.push('이 파일의 외부 링크는 끊어집니다. 복원할 수 없습니다.','선택한 삭제 기록을 영구 삭제할까요?');
+   if(!confirm(lines.join('\n')))return;
+   progress('영구 삭제 중…');
+   await api('purge',{...request,confirm:view});
+   await start();cat=2;draw();tell('영구 삭제 완료 · 공유 중인 파일은 유지했습니다.')
+ })
+}
 function deletedRow(x){
  const i=x.archiveIndex??-1,n=x.number,occupied=!find(n).deleted;
- return '<tr class="deleted"><td>—</td><td>'+btn(pic(x),'play('+n+','+i+')','pic')+'</td><td><b>'+n+'</b></td><td>'+esc(x.name)+'</td><td>'+esc(String(x.bj||'—'))+'</td><td>'+esc(x.member||'—')+'</td><td>'+esc(x.group||'—')+'</td><td>'+(occupied?'<small>번호 사용 중</small>':btn('복원','restore('+n+','+i+')','mini',6))+'</td></tr>'
+ const del=btn('영구 삭제','permanent('+n+','+i+')','mini red');
+ const files=[x.image,x.audio].filter(Boolean).map(v=>esc(v.split('/').pop())).join(' · ');
+ return '<tr class="deleted"><td>—</td><td>'+btn(pic(x),'play('+n+','+i+')','pic')+'</td><td><b>'+n+'</b></td><td>'+esc(x.name)+'<br><small>'+files+'</small></td><td>'+esc(String(x.bj||'—'))+'</td><td>'+esc(x.member||'—')+'</td><td>'+esc(x.group||'—')+'</td><td>'+(occupied?'<small>번호 사용 중</small>':btn('복원','restore('+n+','+i+')','mini',6))+' '+del+'</td></tr>'
 }
 function sets(){let a=active();return [a,a.filter(x=>x.fresh),deletedList(),list.filter(x=>(!x.deleted||x._sync?.pending)&&x.issue&&!x.ack&&!x.ex),list.filter(x=>x.ex&&(!x.deleted||x._sync?.pending))]}
 function draw(){
