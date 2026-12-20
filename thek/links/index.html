@@ -1213,6 +1213,7 @@ function render() {
     const name = document.createElement("div");
     name.className = "name";
     name.textContent = item.name || "이름 없음";
+    if(item.isNew){const badge=document.createElement("span");badge.style.cssText="font:bold 10px Arial;background:#146449;color:white;padding:2px 4px;margin-right:4px";badge.textContent="NEW";name.prepend(badge)}
 
     const number = document.createElement("div");
     number.className = "number";
