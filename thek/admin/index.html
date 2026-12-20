@@ -43,7 +43,7 @@ let tab=0,cat=0,page=1,q='',g='그룹 전체',set=0,timer,playing,audio=new Audi
 function tell(s){clearTimeout(timer);(dlg.open?dlg:document.body).append($('toast'));$('toast').textContent=s;timer=setTimeout(()=>$('toast').textContent='',3000)}
 function modal(t,b,f){$('head').innerHTML='<h2 class=grow>'+t+'</h2><span class=pill>관리자</span>'+btn('','dlg.close()','mini',11);$('body').innerHTML=b;$('foot').innerHTML='<div class=grow></div>'+btn('닫기','dlg.close()')+f;if(!dlg.open)dlg.showModal();$('body').scrollTop=0}
 function stop(){audio.pause();playing=0;document.querySelectorAll('[data-play]').forEach(b=>b.innerHTML=icon(9))}
-dlg.onclose=stop;audio.onended=stop;function play(n){let prev=playing;stop();if(prev===n)return;let x=find(n);if(!x.audio)return tell('등록된 음원이 없습니다.');audio.src=x.audio+(x.audioVersion?'?v='+x.audioVersion:'');playing=n;audio.play().catch(()=>{if(playing===n){stop();tell('음원을 열 수 없습니다. 연결을 확인해 주세요.')}});document.querySelectorAll('[data-play="'+n+'"]').forEach(b=>b.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 5h12v14H6z" fill="white"/></svg>')}
+dlg.onclose=stop;audio.onended=stop;function play(n,i=-1){let prev=playing;stop();let x=i<0?find(n):archived(find(n))[i];if(i>=0)n=n+'a'+i;if(prev===n)return;if(!x?.audio)return tell('등록된 음원이 없습니다.');audio.src=x.audio+(x.audioVersion?'?v='+x.audioVersion:'');playing=n;audio.play().catch(()=>{if(playing===n){stop();tell('음원을 열 수 없습니다. 연결을 확인해 주세요.')}});document.querySelectorAll('[data-play="'+n+'"]').forEach(b=>b.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 5h12v14H6z" fill="white"/></svg>')}
 function pic(x){if(x._sync?.pending)return '검토 중';return '<span class=pic><img src="'+x.pic+'" alt="'+esc(x.name)+'"><span data-play="'+x.number+'">'+icon(9)+'</span></span>'}
 function go(i){stop();tab=i;cat=0;page=1;q='';g='그룹 전체';render()}
 function render(){
@@ -52,7 +52,33 @@ if(tab===1||tab===2)return legacy();
 $('main').innerHTML='<div class="row heading"><div class=grow><h1>'+labels[tab]+'</h1><p>'+['이미지 클릭 시 음원 재생 · 표에서 수정 후 상단 변경 저장','','이미지를 눌러 음원을 들어보세요.','관리자 전용'][tab]+'</p></div>'+(tab===0?btn('이미지 변경 검사','sync(1)','',7)+btn('직접 등록','edit()','',8)+btn('자동 업데이트','sync()','dark',6):tab===1?btn('멤버 추가','member(-1)','dark',8):'')+'</div>';
 if(tab===3)return settings();
 $('main').insertAdjacentHTML('beforeend',(tab?'':'<div class=stats id=stats></div>')+'<section class=panel><div class="row toolbar"><div class=search>'+icon(5)+'<input placeholder="시그 번호, 이름, 개인번호, 파일명 검색" value="'+esc(q)+'" oninput="q=this.value;page=1;draw()"></div><select onchange="g=this.value;page=1;draw()">'+opt(['그룹 전체','미지정','더케이','쇼케이'],g)+'</select><div class=grow></div><span id=tools></span></div><div id=results></div></section><p>목록에서 편집한 내용도 시그 저장 또는 업데이트 적용 시 함께 반영됩니다.</p>');draw()}
-function sets(){let a=active();return [a,a.filter(x=>x.fresh),list.filter(x=>x.deleted&&!x._sync?.pending),list.filter(x=>(!x.deleted||x._sync?.pending)&&x.issue&&!x.ack&&!x.ex),list.filter(x=>x.ex)]}
+function archived(x){return x?._sync?.archives||[]}
+function historyOf(x){
+ if(!x)return [];
+ const entries=archived(x).slice();
+ if(x.deleted&&!x._sync?.pending){
+   const saved=snapshot([x])[0];delete saved._sync.archives;entries.push(saved)
+ }
+ return entries
+}
+function reserveKey(key,items){
+ const taken=new Set(items.flatMap(x=>[base(x.image),base(x.audio)]));
+ if(!taken.has(key))return key;
+ let i=2;while(taken.has(key.slice(0,60)+i))i++;
+ return key.slice(0,60)+i
+}
+function deletedList(){
+ return list.flatMap(x=>{
+ const rows=archived(x).map((v,i)=>({...inflate(v),archiveIndex:i}));
+ if(x.deleted&&!x._sync?.pending)rows.push(x);
+ return rows
+ })
+}
+function deletedRow(x){
+ const i=x.archiveIndex??-1,n=x.number,occupied=!find(n).deleted;
+ return '<tr class="deleted"><td>—</td><td>'+btn(pic(x),'play('+n+','+i+')','pic')+'</td><td><b>'+n+'</b></td><td>'+esc(x.name)+'</td><td>'+esc(String(x.bj||'—'))+'</td><td>'+esc(x.member||'—')+'</td><td>'+esc(x.group||'—')+'</td><td>'+(occupied?'<small>번호 사용 중</small>':btn('복원','restore('+n+','+i+')','mini',6))+'</td></tr>'
+}
+function sets(){let a=active();return [a,a.filter(x=>x.fresh),deletedList(),list.filter(x=>(!x.deleted||x._sync?.pending)&&x.issue&&!x.ack&&!x.ex),list.filter(x=>x.ex&&(!x.deleted||x._sync?.pending))]}
 function draw(){
 let ss=sets(),colors=[['#f5e9d0','#92702f'],['#e1f4ea','#288662'],['#fbe9e7','#bc5545'],['#fff1db','#c17d1e'],['#ecebf5','#746997']];
 if(!tab){$('stats').innerHTML=categories.map((t,i)=>btn('<i style="--bg:'+colors[i][0]+';--fg:'+colors[i][1]+'">'+icon(i)+'</i><span>'+t+'<b>'+ss[i].length+'</b></span>','cat='+i+';page=1;draw()',cat===i?'on':'')).join('');$('tools').innerHTML=cat===1?btn('NEW 전체 해제','clearNew()','mini'):cat===4?btn('동기화 예외 관리','set=1;go(3)','mini'):'<small>이름 · 개인번호 · 멤버 · 그룹을 표에서 바로 변경할 수 있습니다.</small>'}
@@ -70,13 +96,23 @@ function updateChoice(n,el,isMember){
  if(!isMember&&g!=='그룹 전체')refresh();
  tell(n+'번 '+(isMember?'멤버':'그룹')+' · '+(el.value||'없음')+' 적용');
 }
-function tr(x){let n=x.number,d=x.deleted;return '<tr class="'+(d?'deleted':x.issue&&!x.ack?'warn':x.fresh?'fresh':'')+'"><td><input type=checkbox '+(x.fresh?'checked ':'')+(d?'disabled':'')+' onchange="find('+n+').fresh=this.checked;refresh()"></td><td>'+btn(pic(x),'play('+n+')','pic')+'</td><td><b>'+n+'</b></td><td><div class=row><input class=edit style="flex:1" value="'+esc(x.name)+'" onchange="inlineEdit('+n+',this,false)">'+(x.ex||x.issue?'<span class=pill>'+(x.ex?'제외':x.ack?'확인함':esc(x.issue))+'</span>':'')+'</div></td><td><input class="edit num" placeholder="—" value="'+(x.bj||'')+'" onchange="inlineEdit('+n+',this,true)"></td><td>'+quickSelect(x,'member')+'</td><td>'+quickSelect(x,'group')+'</td><td>'+ (x._sync?.pending?btn('보완','edit('+n+')','mini'):btn(d?'복원':'수정',d?'restore('+n+')':'edit('+n+')','mini',d?6:10))+'</td></tr>'}
+function tr(x){if(x.deleted&&!x._sync?.pending)return deletedRow(x);let n=x.number,d=x.deleted;return '<tr class="'+(d?'deleted':x.issue&&!x.ack?'warn':x.fresh?'fresh':'')+'"><td><input type=checkbox '+(x.fresh?'checked ':'')+(d?'disabled':'')+' onchange="find('+n+').fresh=this.checked;refresh()"></td><td>'+btn(pic(x),'play('+n+')','pic')+'</td><td><b>'+n+'</b></td><td><div class=row><input class=edit style="flex:1" value="'+esc(x.name)+'" onchange="inlineEdit('+n+',this,false)">'+(x.ex||x.issue?'<span class=pill>'+(x.ex?'제외':x.ack?'확인함':esc(x.issue))+'</span>':'')+'</div></td><td><input class="edit num" placeholder="—" value="'+(x.bj||'')+'" onchange="inlineEdit('+n+',this,true)"></td><td>'+quickSelect(x,'member')+'</td><td>'+quickSelect(x,'group')+'</td><td>'+ (x._sync?.pending?btn('보완','edit('+n+')','mini'):btn(d?'복원':'수정',d?'restore('+n+')':'edit('+n+')','mini',d?6:10))+'</td></tr>'}
 function refresh(){let top=document.querySelector('.scroll')?.scrollTop;draw();if(top)document.querySelector('.scroll').scrollTop=top}
 function clearNew(){if(confirm('전체 NEW 표시를 해제할까요?')){sets()[1].forEach(x=>x.fresh=false);draw()}}
 function valid(b,n){return !b||Number.isSafeInteger(b)&&b>0&&!cfg.ban.includes(b)&&!active().some(x=>x.number!==n&&+x.bj===b)}
 function suggest(n){if(!Number.isSafeInteger(n)||n<=0)return '';let s=String(n),b=Math.max(1,Math.floor(n/10));for(let i=s.length-1;i>=0;i--){let v=+(s.slice(0,i)+s.slice(i+1));if(v&&valid(v,n))return v}while(!valid(b,n))b++;return b}
 function inlineEdit(n,e,b){let x=find(n),v=e.value.trim();if(b){if(v&&(!/^\d+$/.test(v)||!+v||!valid(+v,n))){e.value=x.bj||'';return tell('중복, 금지 번호 또는 숫자 형식을 확인하세요.')}x.bj=+v||'';x.skip=!v}else{x.name=v||x.name;e.value=x.name}tell('상단 변경 저장을 눌러주세요.')}
-function restore(n){let x=find(n);if(!valid(+x.bj,n)){x.bj='';x.skip=true;tell('번호가 겹쳐 개인번호를 비워 두었습니다.')}x.deleted=false;x.fresh=false;draw()}
+function restore(n,i=-1){
+ const old=find(n);if(!old?.deleted)return tell('이미 사용 중인 시그 번호입니다.');
+ const entries=historyOf(old),idx=i<0?entries.length-1:i;
+ if(!entries[idx])return;
+ if(old._sync?.pending&&!confirm('검토 중인 항목 대신 삭제 시그를 복원할까요?'))return;
+ const x=inflate(structuredClone(entries.splice(idx,1)[0]));
+ x._sync.archives=entries;x._sync.restoredFromArchive=true;x.deleted=false;x.fresh=false;
+ const collision=!valid(+x.bj,n);if(collision){x.bj='';x.skip=true}
+ const rows=list.map(v=>v===old?x:v);
+ run(async()=>{await commit(rows);draw();tell(collision?'복원했습니다. 중복된 개인번호는 비웠습니다.':'복원했습니다.')})
+}
 function field(t,id,v='',type='text',attr=''){return '<label class=field>'+t+'<input type="'+type+'" id="'+id+'" value="'+esc(v)+'" '+attr+'></label>'}
 function select(t,id,arr,v){return '<label class=field>'+t+'<select id="'+id+'">'+opt(arr,v)+'</select></label>'}
 function check(t,id,v,a=''){return '<label><input type=checkbox id="'+id+'" '+(v?'checked ':'')+'onchange="'+esc(a)+'"> '+t+'</label>'}
@@ -85,10 +121,10 @@ function edit(n){
 current=find(n);let x=current||{},j=++job;upload={};
 modal(n?'시그 수정 · '+n:'직접 등록','<div class=grid>'+field('시그 번호','en',n,'number',n?'readonly':'oninput="proposal()"')+field('표시 이름','ename',x.name,'text',n?'':'oninput=autoKey()')+field('개인번호','eb',x.bj||'')+field('영문 파일명','ek',x.key,'text',n?'readonly':'')+select('멤버','em',['',...members],x.member)+select('그룹','eg',groups,x.group)+'</div><div class="row line wrap">'+check('NEW','ef',n?x.fresh:true)+check('개인번호 제외','es',x.skip,"$('eb').value=this.checked?'':suggest(+$('en').value);$('eb').disabled=this.checked")+check('동기화 제외 · 전체 검사 끄기','ex',x.ex)+'</div>'+(n?row('원본 이름 · '+esc(x.src)+'<p>'+esc(x.issue||'표시 이름은 따로 유지됩니다.')+('')+'</p>',x.issue?check('확인하고 기억 · 이 오류만 숨김','ea',x.ack):''):'')+'<div class=grid style="margin-top:16px"><div class=drop><b>이미지 · PNG / GIF</b><input type=file id=fi accept=".png,.gif" onchange="choose(this,1)"><div id=preview>'+(x.pic?'<img src="'+x.pic+'">':'이미지 파일을 여기에 놓으세요.')+'</div><div id=candidates></div></div><div class=drop><b>음원 · MP3</b><input type=file id=fa accept=".mp3" onchange="choose(this,0)"><div id=sound>'+(x.audio?btn('기존 음원 듣기','play('+n+')','mini',9):'음원 파일을 여기에 놓으세요.')+'</div><small>파일당 최대 20MB · 저장 시 업로드</small></div></div>'+(n?'<div class="row line wrap">'+(!x.demo&&x.image?.startsWith('https:')?btn('이미지 링크 복사',"copyLink('image')",'mini'):'')+(!x.demo&&x.audio?.startsWith('https:')?btn('음원 링크 복사',"copyLink('audio')",'mini'):'')+'</div>':''), (n?btn('삭제 시그로 이동','removeCurrent()','red'):'')+btn('저장','saveEdit()','dark'));
 $('ek').oninput=()=>{$('ek').dataset.user=1};$('eb').disabled=!!x.skip;document.querySelectorAll('.drop').forEach((el,i)=>{el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();choose(e.dataTransfer,!i)}})}
-function autoKey(){if(!current&&$('en').value&&!$('ek').dataset.user)$('ek').value=$('en').value+'_'+english($('ename').value)}
-function proposal(){let n=+$('en').value;if(!Number.isSafeInteger(n)||n<1)return;$('ek').value=n+'_'+english($('ename').value);if(!$('es').checked)$('eb').value=suggest(n)}
+function autoKey(){if(!current&&$('en').value&&!$('ek').dataset.user){const n=+$('en').value;$('ek').value=reserveKey(n+'_'+english($('ename').value),historyOf(find(n)))}}
+function proposal(){let n=+$('en').value;if(!Number.isSafeInteger(n)||n<1)return;autoKey();if(!$('es').checked)$('eb').value=suggest(n)}
 async function copyLink(k){try{await navigator.clipboard.writeText(current[k]);tell('기존 외부 링크를 복사했습니다.')}catch{prompt('기존 링크',current[k])}}
-function removeCurrent(){if(confirm('목록에서 숨기고 삭제 시그로 보관할까요?'))run(async()=>{const rows=structuredClone(list),x=rows.find(x=>x.number===current.number);x.deleted=true;x.fresh=false;await commit(rows);dlg.close();draw();tell('삭제 시그로 보관했습니다.')})}
+function removeCurrent(){if(confirm('삭제 시그에 보관하고 번호를 비울까요? 기존 파일은 유지됩니다.'))run(async()=>{const rows=structuredClone(list),x=rows.find(x=>x.number===current.number);if(x._sync)delete x._sync.restoredFromArchive;x.deleted=true;x.fresh=false;await commit(rows);dlg.close();draw();tell('삭제 시그로 보관했습니다.')})}
 const wait=()=>new Promise(r=>setTimeout(r,0));
 function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 function gray(ctx,img){
@@ -165,7 +201,7 @@ function pick(k){job++;document.querySelectorAll('.pick').forEach((b,i)=>b.class
 async function manual(i){let j=++job;await wait();if(j!==job)return;try{let d=await openGif(upload.file);try{let b=await frame(d,i);if(j===job){document.querySelectorAll('.pick').forEach(b=>b.classList.remove('on'));showPic(URL.createObjectURL(b),i)}}finally{d.close()}}catch{tell('장면을 읽을 수 없습니다.')}}
 function saveEdit(){
 let n=+$('en').value,b=$('eb').value.trim(),name=$('ename').value.trim(),key=$('ek').value.trim();
-if(!Number.isSafeInteger(n)||n<1||!name||!current&&find(n))return tell('중복되지 않는 번호와 이름을 입력하세요.');
+if(!Number.isSafeInteger(n)||n<1||!name||!current&&find(n)&&!find(n).deleted)return tell('중복되지 않는 번호와 이름을 입력하세요.');
 if(!current&&!new RegExp('^'+n+'_[a-z][a-z0-9]*$').test(key))return tell('파일명 예시 · '+n+'_star');
 if(b&&(!/^\d+$/.test(b)||!+b||!valid(+b,n)))return tell('개인번호 중복 또는 금지 번호를 확인하세요.');
 if(upload.imError||upload.auError)return tell('파일 검사 결과를 확인해 주세요.');
@@ -263,6 +299,14 @@ async function uploadFiles(x,im,au,thumb,images){
 function newRow(n,name,key){return inflate({number:n,name,uid:crypto.randomUUID(),image:'',audio:'',bj:'',group:'',member:'',videos:[],createdAt:new Date().toISOString(),isNew:true,_sync:{}})}
 async function manualSave(n,name,key,b){
  const x=current?structuredClone(current):newRow(n,name,key);
+ if(!current){
+ const old=find(n);
+ if(old&&!old.deleted)throw Error('사용 중인 번호입니다.');
+ if(old){x._sync.archives=historyOf(old);x.src=name;
+ if(!confirm(n+'번에 새 시그를 등록할까요? 기존 삭제 기록과 파일은 보관하며 새 시그에 이전 음원을 연결하지 않습니다.'))return}
+ }
+ if(x._sync?.pending&&!x.image&&!x.audio)key=reserveKey(x.number+'_'+english(name),archived(x));
+ if(!x.image&&!x.audio&&reserveKey(key,archived(x))!==key)throw Error('보관된 파일명입니다. 영문 파일명을 '+reserveKey(key,archived(x))+' 등으로 변경하세요.');
  Object.assign(x,{name,key,bj:+b||'',member:$('em').value,group:$('eg').value,skip:!b,ex:$('ex').checked,fresh:$('ef').checked,ack:!!$('ea')?.checked,updatedAt:new Date().toISOString()});
  if(x._sync?.pending){delete x._sync.pending;x.deleted=false;x.fresh=true;x.ack=true}
  const rows=[...list.filter(y=>y.number!==n),x],images=[];validate(rows);
@@ -277,7 +321,7 @@ window.bridge={esc,hidden:new Set(),data:()=>active(),roster:()=>roster,async sa
 }};
 function settings(){
  const tabs=['동기화 설정','동기화 예외','금지 번호','이미지 설정','파일 관리','비밀번호 관리'];
- const entries=(k)=>list.filter(x=>x[k]).map(x=>row(esc(x.number+' '+x.name)+(k==='ack'?'<p>'+esc(x.issue)+'</p>':''),btn('해제',"releaseFlag("+x.number+",'"+k+"')",'mini'))).join('')||'<p>등록된 항목이 없습니다.</p>';
+ const entries=(k)=>list.filter(x=>x[k]&&(!x.deleted||x._sync?.pending)).map(x=>row(esc(x.number+' '+x.name)+(k==='ack'?'<p>'+esc(x.issue)+'</p>':''),btn('해제',"releaseFlag("+x.number+",'"+k+"')",'mini'))).join('')||'<p>등록된 항목이 없습니다.</p>';
  $('main').insertAdjacentHTML('beforeend','<div class="panel pad"><div class=tabs>'+tabs.map((t,i)=>btn(t,'set='+i+';render()',set===i?'on':'')).join('')+'</div>'+[
  field('원본 구글 시트 탭 주소','sheet',cfg.sheet)+'<p>시그 이미지/음원 정리 탭의 전체 주소를 붙여 넣으세요. B열 번호, C열 이름, D열 구분, E열 링크를 읽습니다.</p><p>Google API 키 '+(google?'등록됨':'미등록')+' · GitHub 토큰 '+(github?'등록됨':'미등록')+'</p>',
  '<h3>동기화 제외 · 모든 변경 무시</h3>'+entries('ex')+'<br><h3>확인한 오류 · 해당 문제만 숨김</h3>'+entries('ack'),
@@ -354,6 +398,19 @@ async function scan(deep){
  const linked=active().filter(x=>x._sync?.scope===scope);
  if(linked.length>5&&linked.filter(x=>map.has(x.number)).length<linked.length*.8)throw Error('기존 연결 시그의 20% 이상이 사라졌습니다. 탭과 원본을 확인하세요. 일괄 반영을 중단합니다.');
  let draft=structuredClone(list),byN=new Map(draft.map(x=>[x.number,x])),refs=[],events=[],first=0,skipped=0;
+ if(!deep)for(const r of map.values()){
+ const old=byN.get(r.n);
+ if(!old?.deleted||old._sync?.pending||old.ex||!r.name)continue;
+ const norm=v=>String(v||'').toLowerCase().replace(/\s/g,'');
+ const y=old._sync||{};
+ const different=norm(r.name)!==norm(old.src||old.name);
+ const missingSound=old.audio&&!r.audio&&norm(r.name)!==norm(old.name)&&!y.restoredFromArchive;
+ const differentId=['image','audio'].some(k=>r[k]&&y[k]&&r[k].id!==y[k]);
+ if(!different&&!missingSound&&!differentId)continue;
+ const next=newRow(r.n,r.name);next.deleted=true;next.fresh=false;next._sync.pending=true;
+ next._sync.archives=historyOf(old);next.src=r.name;
+ byN.set(r.n,next);
+ }
  const useHead=deep&&active().some(x=>!x.ex&&map.has(x.number)&&!x._sync?.hash)&&confirm('비교 기준이 없는 기존 이미지는 R2에서 파일당 정보 조회 1회가 필요합니다. 원본 파일은 내려받지 않습니다.\n확인 · 기존 이미지와 비교\n취소 · 현재 Drive 파일을 다음 검사 기준으로만 기록');
  for(let r of map.values()){
  const x=byN.get(r.n);if(x?.ex||x?.deleted&&!x._sync?.pending){skipped++;continue}
@@ -423,12 +480,16 @@ async function scan(deep){
  if(y.problem!==fingerprint)x.ack=false;
  y.problem=issues.length?fingerprint:'';x.issue=issues.join(' · ')
  }
- if(fresh&&!byN.has(r.n)&&issues.length){draft.push(x);byN.set(r.n,x)}
+ if(fresh&&issues.length){
+ const idx=draft.findIndex(v=>v.number===r.n);
+ if(idx<0)draft.push(x);else draft[idx]=x;
+ byN.set(r.n,x)
+ }
  if(issues.length&&(!x.ack||deep&&x.issue!==issues.join(' · ')))events.push({k:4,x,msg:issues.join(' · ')});
  if(fresh&&issues.length)continue;
  const offer=(k,keys)=>{
  const e={k,x,r,keys,changes,files,details,pics,idx:0,msg:warnings.join(' · '),checked:!warnings.length&&(k===0||k===1&&!deep),name:x.name};
- if(k===0){e.bj=recommend(r.n,x.name);e.key=r.n+'_'+(english(r.name))}
+ if(k===0){e.bj=recommend(r.n,x.name);e.key=reserveKey(r.n+'_'+english(r.name),archived(x));if(archived(x).length){e.checked=false;e.msg='삭제 번호 재사용 · '+archived(x).at(-1).name+' → '+r.name+(e.msg?' · '+e.msg:'')}}
  if(keys.includes('audio'))e.sound=URL.createObjectURL(files.audio);
  events.push(e)
  };
@@ -457,13 +518,15 @@ async function applyPlan(){
  const rows=structuredClone(plan.draft),images=[],tasks=[];
  for(const e of plan.events){
  const {k,keys,x:old}=e;
- if(k===0&&old.ex&&!rows.some(x=>x.number===old.number))rows.push(structuredClone(old));
+ if(k===0&&old.ex){const idx=rows.findIndex(x=>x.number===old.number);if(idx<0)rows.push(structuredClone(old));else rows[idx]=structuredClone(old)}
  if(!e.checked||old.ex||k===4)continue;
  let x=rows.find(x=>x.number===old.number);
  if(k===3){x.deleted=true;x.fresh=false;continue}
  if(k===0){
  if(!cleanName(old.number,e.key)||!e.name||e.bj!==''&&(!/^\d+$/.test(e.bj)||!+e.bj))throw Error(old.number+'번 이름, 개인번호, 영문 파일명을 확인하세요.');
  if(!x){x=structuredClone(old);rows.push(x)}
+ else if(x.deleted&&!x._sync?.pending){const idx=rows.indexOf(x);x=structuredClone(old);rows[idx]=x}
+ if(reserveKey(e.key,archived(x))!==e.key)throw Error(x.number+'번 파일명이 삭제 시그와 같습니다. 영문 파일명을 바꿔주세요.');
  Object.assign(x,{deleted:false,fresh:true,name:e.name,key:e.key,bj:+e.bj||'',skip:!e.bj,issue:'',ack:false});
  delete x._sync.pending
  }
