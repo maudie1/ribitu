@@ -865,13 +865,13 @@ function getFileName(url) {
   }
 }
 
-function getImageCandidates(url) {
+function getImageCandidates(url,version) {
   if (!url) return [];
   const fileName = getFileName(url);
   const baseName = fileName.replace(/\.(png|jpg|jpeg|gif|webp)$/i, "");
   if (!baseName) return [];
   return [
-    IMAGE_FOLDER + baseName + ".webp",
+    IMAGE_FOLDER + baseName + ".webp" + (version ? "?v="+encodeURIComponent(version) : ""),
     IMAGE_FOLDER + baseName + ".png",
     IMAGE_FOLDER + baseName + ".gif"
   ];
@@ -952,7 +952,8 @@ function playAudio(url, card, options = {}) {
   prepareAudioFirst(url);
 
   player.preload = "auto";
-  player.src = url;
+  const version=allData.find(x=>x.audio===url)?.audioVersion;
+  player.src = version ? url+'?v='+encodeURIComponent(version) : url;
   player.volume = volume;
   player.load();
 
@@ -1020,7 +1021,7 @@ function setRandomStatus(text) {
 
 function renderRandomImage(item) {
   randomImageWrap.innerHTML = "";
-  const candidates = getImageCandidates(item && item.image);
+  const candidates = getImageCandidates(item && item.image,item && item.imageVersion);
   if (!candidates.length) {
     randomImageWrap.appendChild(createNoImage());
     return;
@@ -1198,7 +1199,7 @@ function render() {
     const card = document.createElement("article");
     card.className = "card";
 
-    const candidates = getImageCandidates(item.image);
+    const candidates = getImageCandidates(item.image,item.imageVersion);
     if (!candidates.length) {
       card.appendChild(createNoImage());
     } else {

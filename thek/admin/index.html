@@ -23,7 +23,7 @@ td select option{color:#25241f;background:white}
 @media(min-width:901px){.heading>div{display:flex;align-items:center;gap:18px}.heading p{margin:0;font-size:12px}}
 @media(max-width:1160px){.heading p{display:none}.stats button{padding:9px}.stats i{display:none}th,td{padding-inline:7px}td select{min-width:93px}.toolbar small{display:none}}
 @media(max-width:900px){.bar{height:auto}.stats button>span{display:block}.stats button{padding:8px 2px}.heading button{padding:8px}.scroll{max-height:64vh}}
-#save{background:#966e30;color:white;padding:9px 14px}#working:not(:empty){position:fixed;z-index:999;left:50%;top:35%;transform:translateX(-50%);background:#242320;color:white;padding:17px 28px;border-radius:7px;box-shadow:0 6px 25px #0003}.busy header{pointer-events:none}.busy dialog[open]:after{content:"처리 중…";position:absolute;inset:0;background:#ffffffba;display:grid;place-items:center;font-weight:bold}#original{display:block}dialog [type=checkbox]{flex:none}</style>
+#save{background:#966e30;color:white;padding:9px 14px}#working:not(:empty){position:fixed;z-index:999;left:50%;top:35%;transform:translateX(-50%);background:#242320;color:white;padding:17px 28px;border-radius:7px;box-shadow:0 6px 25px #0003}.busy header{pointer-events:none}.busy dialog[open]:after{content:attr(data-progress);position:absolute;inset:0;background:#ffffffba;display:grid;place-items:center;font-weight:bold}#original{display:block}dialog [type=checkbox]{flex:none}</style>
 <header><div class=bar><div class=logo>THE K<small>ADMIN</small></div><nav id=nav></nav><div class=grow></div><button id=save class=gold disabled onclick="saveAll()">변경 저장</button><button onclick="location.href='/thek/links/'">링크 페이지</button></div></header>
 <aside id=working></aside><main id=main></main><dialog id=dlg><div class=row id=head></div><div id=body></div><div id=foot class=row></div></dialog><div id=toast></div>
 <script>
@@ -43,7 +43,7 @@ let tab=0,cat=0,page=1,q='',g='그룹 전체',set=0,timer,playing,audio=new Audi
 function tell(s){clearTimeout(timer);(dlg.open?dlg:document.body).append($('toast'));$('toast').textContent=s;timer=setTimeout(()=>$('toast').textContent='',3000)}
 function modal(t,b,f){$('head').innerHTML='<h2 class=grow>'+t+'</h2><span class=pill>관리자</span>'+btn('','dlg.close()','mini',11);$('body').innerHTML=b;$('foot').innerHTML='<div class=grow></div>'+btn('닫기','dlg.close()')+f;if(!dlg.open)dlg.showModal();$('body').scrollTop=0}
 function stop(){audio.pause();playing=0;document.querySelectorAll('[data-play]').forEach(b=>b.innerHTML=icon(9))}
-dlg.onclose=stop;audio.onended=stop;function play(n){let prev=playing;stop();if(prev===n)return;let x=find(n);if(!x.audio)return tell('등록된 음원이 없습니다.');audio.src=x.audio;playing=n;audio.play().catch(()=>{if(playing===n){stop();tell('음원을 열 수 없습니다. 연결을 확인해 주세요.')}});document.querySelectorAll('[data-play="'+n+'"]').forEach(b=>b.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 5h12v14H6z" fill="white"/></svg>')}
+dlg.onclose=stop;audio.onended=stop;function play(n){let prev=playing;stop();if(prev===n)return;let x=find(n);if(!x.audio)return tell('등록된 음원이 없습니다.');audio.src=x.audio+(x.audioVersion?'?v='+x.audioVersion:'');playing=n;audio.play().catch(()=>{if(playing===n){stop();tell('음원을 열 수 없습니다. 연결을 확인해 주세요.')}});document.querySelectorAll('[data-play="'+n+'"]').forEach(b=>b.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 5h12v14H6z" fill="white"/></svg>')}
 function pic(x){if(x._sync?.pending)return '검토 중';return '<span class=pic><img src="'+x.pic+'" alt="'+esc(x.name)+'"><span data-play="'+x.number+'">'+icon(9)+'</span></span>'}
 function go(i){stop();tab=i;cat=0;page=1;q='';g='그룹 전체';render()}
 function render(){
@@ -185,7 +185,7 @@ async function api(op,body,raw=false){
 const base=url=>String(url||'').split('/').pop().split(/[?#]/)[0].replace(/\.[^.]+$/,'');
 function inflate(r){
  let y=r._sync||{},key=base(r.image||r.audio)||r.number+'_sig';
- return {...r,number:+r.number,bj:r.bj||'',key,src:y.name||r.name,ex:!!y.ex,skip:r.excludeBj??!r.bj,fresh:!!r.isNew,issue:y.issue||'',ack:!!y.ack,pic:'/thek/images/'+encodeURIComponent(key)+'.webp'}
+ return {...r,number:+r.number,bj:r.bj||'',key,src:y.name||r.name,ex:!!y.ex,skip:r.excludeBj??!r.bj,fresh:!!r.isNew,issue:y.issue||'',ack:!!y.ack,pic:'/thek/images/'+encodeURIComponent(key)+'.webp'+(r.imageVersion?'?v='+r.imageVersion:'')}
 }
 function snapshot(rows=list){return rows.map(({pic,key,src,ex,skip,fresh,issue,ack,...x})=>({...x,excludeBj:skip,isNew:fresh,_sync:{...x._sync,name:src,ex,issue,ack}})).sort((a,b)=>a.number-b.number)}
 const dirty=()=>baseline&&JSON.stringify(snapshot())!==baseline;
@@ -197,14 +197,14 @@ async function start(){
  $('main').textContent='비공개 목록 불러오는 중…';
  try{
  if(location.protocol==='file:')throw Error('운영용 파일입니다. 배포 후 ribitu.kr/thek/admin/에서 열어주세요.');
- const r=await api('init');
+ const r=await api('init');if(!r.stableFiles)throw Error('같은 이름으로 저장하는 새 Worker를 먼저 배포하세요.');
  if(!Array.isArray(r.data.value)||!r.data.value.length||!Array.isArray(r.people.value))throw Error('시그 또는 멤버 목록을 확인하세요.');
  list=r.data.value.map(inflate);roster=r.people.value.map(x=>({...x,_id:crypto.randomUUID()}));names();
  revision=r.data.etag;peopleTag=r.people.etag;settingsTag=r.settings.etag;
  cfg={...cfg,...r.settings.value};github=r.github;google=r.google;baseline=JSON.stringify(snapshot());go(0);$('save').disabled=false;
  }catch(e){$('main').textContent=e.message}
 }
-function progress(t){$('working').textContent=t}
+function progress(t){$('dlg').dataset.progress=t;$('working').textContent=t}
 async function run(task){
  if(busy)return;busy=true;document.body.classList.add('busy');$('main').inert=true;$('dlg').inert=true;progress('처리 중…');
  try{await task()}catch(e){alert(e.message||String(e))}finally{busy=false;$('main').inert=false;$('dlg').inert=false;document.body.classList.remove('busy');progress('');state()}
@@ -221,7 +221,7 @@ function english(name){
  return out.replace(/^\d+/,'').slice(0,40)||'sig'
 }
 function cleanName(n,key){return new RegExp('^'+n+'_[a-z][a-z0-9]{0,68}$').test(key)}
-const uid=()=>crypto.randomUUID().replaceAll('-','').slice(0,12)
+
 function validate(rows){
  const nums=new Set(),bjs=new Set(cfg.ban);
  for(const x of rows){
@@ -229,19 +229,36 @@ function validate(rows){
  if(!x.deleted&&x.bj!==''){if(!Number.isSafeInteger(+x.bj)||+x.bj<=0||bjs.has(+x.bj))throw Error(x.number+'번 개인번호를 확인하세요.');bjs.add(+x.bj)}
  }
 }
+async function confirmFiles(work){
+ const changes=[],mixed=[];
+ for(const {x,im,au} of work){
+   if(im&&x.image){
+     changes.push(x.number+' 이미지');
+     const ext=await imageExt(im);
+     if(!x.image.endsWith('.'+ext))mixed.push(x.number+' ('+x.image.split('.').pop()+' 주소에 '+ext+' 내용)');
+   }
+   if(au&&x.audio)changes.push(x.number+' 음원')
+ }
+ if(!changes.length)return true;
+ return confirm('기존 주소에 파일 '+changes.length+'개를 덮어씁니다. 기존 링크를 사용하는 곳에도 반영됩니다. 복구용 사본은 생성하지 않습니다.\n'+changes.slice(0,8).join(', ')+(changes.length>8?' 외 '+(changes.length-8)+'개':'')+(mixed.length?'\n주의 · 확장자와 실제 형식이 달라 일부 외부 앱에서 표시되지 않을 수 있습니다.\n'+mixed.join(', '):'')+'\n계속할까요?')
+}
 async function uploadFiles(x,im,au,thumb,images){
  if(im&&!github)throw Error('WebP 등록을 위해 GITHUB_TOKEN을 먼저 설정하세요.');
- const fresh=!x.image&&!x.audio;
- let key=x.key;
- if(!fresh||!cleanName(x.number,key))key=x.number+'_'+(key.split('_')[1]||'sig').replace(/[^a-z0-9]/gi,'').slice(0,54).toLowerCase()+'v'+uid();
- const send=(ext,file)=>api('asset?key='+encodeURIComponent(key+'.'+ext),file);
- if(fresh)key=key.slice(0,76);
+ const key=base(x.image||x.audio)||x.key;
+ if(!x.image&&!x.audio&&!cleanName(x.number,key))throw Error('영문 파일명을 확인하세요.');
+ const send=(kind,ext,file)=>{
+   const old=x[kind],filename=old?new URL(old).pathname.slice(1):key+'.'+ext;
+   const q=new URLSearchParams({key:filename});
+   if(old){q.set('replace',x.number);q.set('rev',revision);q.set('format',ext)}
+   return api('asset?'+q,file)
+ };
  if(im){
  const ext=await imageExt(im);
- const result=await send('webp',thumb);images.push(result);
- x.image=(await send(ext,im)).url;x.imageVersion=(x.imageVersion||0)+1;x.key=key;x.pic=URL.createObjectURL(thumb);x.thumbnail='/thek/images/'+key+'.webp'
+ const result=await api('asset?key='+encodeURIComponent(key+'.webp'),thumb);
+ images.push(result);
+ x.image=(await send('image',ext,im)).url;x.imageVersion=Number(x.imageVersion||0)+1;x.key=key;x.pic=URL.createObjectURL(thumb);x.thumbnail='/thek/images/'+key+'.webp'
  }
- if(au){x.audio=(await send('mp3',au)).url;x.audioVersion=(x.audioVersion||0)+1}
+ if(au){x.audio=(await send('audio','mp3',au)).url;x.audioVersion=Number(x.audioVersion||0)+1}
 }
 function newRow(n,name,key){return inflate({number:n,name,uid:crypto.randomUUID(),image:'',audio:'',bj:'',group:'',member:'',videos:[],createdAt:new Date().toISOString(),isNew:true,_sync:{}})}
 async function manualSave(n,name,key,b){
@@ -250,6 +267,7 @@ async function manualSave(n,name,key,b){
  if(x._sync?.pending){delete x._sync.pending;x.deleted=false;x.fresh=true;x.ack=true}
  const rows=[...list.filter(y=>y.number!==n),x],images=[];validate(rows);
  const im=upload.file,au=upload.audio?await(await fetch(upload.audio)).blob():null;
+ if(!await confirmFiles([{x,im,au}]))return;
  if(im||au)await uploadFiles(x,im,au,im?await(await fetch(upload.pic)).blob():null,images);
  await commit(rows,images);dlg.close();go(0);tell('저장 완료 · 수정에서 링크를 복사할 수 있습니다.')
 }
@@ -265,7 +283,7 @@ function settings(){
  '<h3>동기화 제외 · 모든 변경 무시</h3>'+entries('ex')+'<br><h3>확인한 오류 · 해당 문제만 숨김</h3>'+entries('ack'),
  field('금지 번호 · 기본 9개는 유지됩니다','ban',cfg.ban.join(', ')),
  '<div class=grid>'+field('WebP 너비 100~800px','width',cfg.width,'number')+field('품질 1~100','quality',cfg.quality,'number')+'</div>',
- 'PNG, GIF, MP3 · 파일당 20MB 이하<p>원본은 R2, 미리보기는 GitHub에 저장합니다. 삭제 시그의 파일은 유지합니다.</p>',
+ 'PNG, GIF, MP3 · 파일당 20MB 이하<p>원본은 R2, 미리보기는 GitHub에 저장합니다. 기존 파일은 현재 주소에 덮어쓰며 삭제 시그의 파일은 유지합니다.</p>',
  '<form id=pw><div class=grid>'+select('변경 대상','target',['사이트','관리자','확장 프로그램'],'사이트')+field('현재 관리자 비밀번호','cur','','password')+field('새 비밀번호','next','','password')+field('다시 입력','repeat','','password')+'</div><br><button class=dark>비밀번호 변경</button></form>'
  ][set]+([0,2,3].includes(set)?'<br>'+btn('설정 저장','saveSettings()','dark'):'')+'</div>');
  if(set===5)$('pw').onsubmit=e=>{e.preventDefault();run(async()=>{
@@ -456,8 +474,10 @@ async function applyPlan(){
  tasks.push({x,e})
  }
  validate(rows);
+ if(!await confirmFiles(tasks.map(({x,e})=>({x,im:e.keys.includes('image')&&e.files.image,au:e.keys.includes('audio')&&e.files.audio}))))return;
+ let done=0;
  for(const {x,e} of tasks){
- progress(x.number+'번 파일 등록 중…');
+ progress(++done+' / '+tasks.length+' · '+x.number+'번 파일 등록 중…');
  await uploadFiles(x,e.keys.includes('image')?e.files.image:null,e.keys.includes('audio')?e.files.audio:null,e.pics[e.idx]?.b,images)
  }
  if(JSON.stringify(snapshot(rows))!==baseline){progress('목록과 미리보기 저장 중…');await commit(rows,images)}
