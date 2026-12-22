@@ -38,7 +38,7 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,
 'M4 3h16v18H4z M4 17l5-6 4 4 3-3 4 5 M14 8h.5',
 'M12 4v16 M4 12h16','M7 4v16l12-8z','M3 21l1-5L17 3l4 4L8 20z M14 6l4 4','M6 6l12 12 M6 18L18 6'];
 const icon=i=>'<svg viewBox="0 0 24 24" fill="'+(i===9?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>',btn=(t,a,c='',i)=>'<button class="'+c+'" onclick="'+esc(a)+'">'+(i==null?'':icon(i))+t+'</button>',opt=(arr,val)=>arr.map(x=>'<option '+(x===val?'selected':'')+' value="'+esc(x)+'">'+esc(x||'없음')+'</option>').join(''),row=(l,r)=>'<div class="row line"><div class=grow>'+l+'</div>'+r+'</div>';
-let list=[],cfg={width:293,quality:85,ban:[119,120,140,150,1190,1200,1414,1415,1475],sheet:''},members=[...new Set(list.map(x=>x.member).filter(Boolean))].sort(),groups=['','더케이','쇼케이'];
+let dailyReport={},list=[],cfg={width:293,quality:85,ban:[119,120,140,150,1190,1200,1414,1415,1475],sheet:''},members=[...new Set(list.map(x=>x.member).filter(Boolean))].sort(),groups=['','더케이','쇼케이'];
 let tab=0,cat=0,page=1,q='',g='그룹 전체',set=0,timer,playing,audio=new Audio(),dlg=$('dlg'),find=n=>list.find(x=>x.number===+n),labels=['시그 관리','멤버 관리','시그 뷰어','환경설정'],categories=['전체 시그','NEW 시그','삭제 시그','확인 필요','동기화 제외'],active=()=>list.filter(x=>!x.deleted);
 function tell(s){clearTimeout(timer);(dlg.open?dlg:document.body).append($('toast'));$('toast').textContent=s;timer=setTimeout(()=>$('toast').textContent='',3000)}
 function modal(t,b,f){$('head').innerHTML='<h2 class=grow>'+t+'</h2><span class=pill>관리자</span>'+btn('','dlg.close()','mini',11);$('body').innerHTML=b;$('foot').innerHTML='<div class=grow></div>'+btn('닫기','dlg.close()')+f;if(!dlg.open)dlg.showModal();$('body').scrollTop=0}
@@ -51,7 +51,7 @@ $('nav').innerHTML=labels.map((t,i)=>btn(t,'go('+i+')',i===tab?'on':'')).join(''
 if(tab===1||tab===2)return legacy();
 $('main').innerHTML='<div class="row heading"><div class=grow><h1>'+labels[tab]+'</h1><p>'+['이미지 클릭 시 음원 재생 · 표에서 수정 후 상단 변경 저장','','이미지를 눌러 음원을 들어보세요.','관리자 전용'][tab]+'</p></div>'+(tab===0?btn('이미지 변경 검사','sync(1)','',7)+btn('직접 등록','edit()','',8)+btn('자동 업데이트','sync()','dark',6):tab===1?btn('멤버 추가','member(-1)','dark',8):'')+'</div>';
 if(tab===3)return settings();
-$('main').insertAdjacentHTML('beforeend',(tab?'':'<div class=stats id=stats></div>')+'<section class=panel><div class="row toolbar"><div class=search>'+icon(5)+'<input placeholder="시그 번호, 이름, 개인번호, 파일명 검색" value="'+esc(q)+'" oninput="q=this.value;page=1;draw()"></div><select onchange="g=this.value;page=1;draw()">'+opt(['그룹 전체','미지정','더케이','쇼케이'],g)+'</select><div class=grow></div><span id=tools></span></div><div id=results></div></section><p>목록에서 편집한 내용도 시그 저장 또는 업데이트 적용 시 함께 반영됩니다.</p>');draw()}
+$('main').insertAdjacentHTML('beforeend',(tab?'':'<div id=dailyStatus></div><div class=stats id=stats></div>')+'<section class=panel><div class="row toolbar"><div class=search>'+icon(5)+'<input placeholder="시그 번호, 이름, 개인번호, 파일명 검색" value="'+esc(q)+'" oninput="q=this.value;page=1;draw()"></div><select onchange="g=this.value;page=1;draw()">'+opt(['그룹 전체','미지정','더케이','쇼케이'],g)+'</select><div class=grow></div><span id=tools></span></div><div id=results></div></section><p>목록에서 편집한 내용도 시그 저장 또는 업데이트 적용 시 함께 반영됩니다.</p>');draw()}
 function archived(x){return x?._sync?.archives||[]}
 function historyOf(x){
  if(!x)return [];
@@ -97,7 +97,15 @@ function deletedRow(x){
  return '<tr class="deleted"><td>—</td><td>'+btn(pic(x),'play('+n+','+i+')','pic')+'</td><td><b>'+n+'</b></td><td>'+esc(x.name)+'<br><small>'+files+'</small></td><td>'+esc(String(x.bj||'—'))+'</td><td>'+esc(x.member||'—')+'</td><td>'+esc(x.group||'—')+'</td><td>'+(occupied?'<small>번호 사용 중</small>':btn('복원','restore('+n+','+i+')','mini',6))+' '+del+'</td></tr>'
 }
 function sets(){let a=active();return [a,a.filter(x=>x.fresh),deletedList(),list.filter(x=>(!x.deleted||x._sync?.pending)&&x.issue&&!x.ack&&!x.ex),list.filter(x=>x.ex&&(!x.deleted||x._sync?.pending))]}
+function dailySummary(){
+ const d=dailyReport;
+ if(!d.at)return '';
+ const date=new Date(d.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+ const lines=[['신규',d.add],['삭제 시그로 이동',d.remove],['보류',d.hold]];
+ return '<details style="margin:6px 0 12px;font-size:13px"><summary style="cursor:pointer">'+esc(date)+' · '+esc(d.status)+' · '+lines.map(([t,l])=>t+' '+(l||[]).length).join(' · ')+'</summary>'+lines.map(([t,l])=>l?.length?'<p>'+t+' · '+l.map(esc).join(' / ')+'</p>':'').join('')+'</details>'
+}
 function draw(){
+ if(!tab&&$('dailyStatus'))$('dailyStatus').innerHTML=dailySummary();
 let ss=sets(),colors=[['#f5e9d0','#92702f'],['#e1f4ea','#288662'],['#fbe9e7','#bc5545'],['#fff1db','#c17d1e'],['#ecebf5','#746997']];
 if(!tab){$('stats').innerHTML=categories.map((t,i)=>btn('<i style="--bg:'+colors[i][0]+';--fg:'+colors[i][1]+'">'+icon(i)+'</i><span>'+t+'<b>'+ss[i].length+'</b></span>','cat='+i+';page=1;draw()',cat===i?'on':'')).join('');$('tools').innerHTML=cat===1?btn('NEW 전체 해제','clearNew()','mini'):cat===4?btn('동기화 예외 관리','set=1;go(3)','mini'):'<small>이름 · 개인번호 · 멤버 · 그룹을 표에서 바로 변경할 수 있습니다.</small>'}
 let data=ss[cat].filter(x=>(g==='그룹 전체'||(x.group||'미지정')===g)&&[x.name,x.src,x.number,x.bj,x.member,x.key].join(' ').toLowerCase().includes(q.trim().toLowerCase())).sort((a,b)=>a.number-b.number),pages=Math.max(1,Math.ceil(data.length/50));page=Math.min(pages,page);let rows=data.slice((page-1)*50,page*50);
@@ -255,7 +263,7 @@ async function start(){
  if(!Array.isArray(r.data.value)||!r.data.value.length||!Array.isArray(r.people.value))throw Error('시그 또는 멤버 목록을 확인하세요.');
  list=r.data.value.map(inflate);roster=r.people.value.map(x=>({...x,_id:crypto.randomUUID()}));names();
  revision=r.data.etag;peopleTag=r.people.etag;settingsTag=r.settings.etag;
- cfg={...cfg,...r.settings.value};github=r.github;google=r.google;baseline=JSON.stringify(snapshot());go(0);$('save').disabled=false;
+ dailyReport=r.daily||{};cfg={...cfg,...r.settings.value};github=r.github;google=r.google;baseline=JSON.stringify(snapshot());go(0);$('save').disabled=false;
  }catch(e){$('main').textContent=e.message}
 }
 function progress(t){$('dlg').dataset.progress=t;$('working').textContent=t}
@@ -341,7 +349,7 @@ function settings(){
  const tabs=['동기화 설정','동기화 예외','금지 번호','이미지 설정','파일 관리','비밀번호 관리'];
  const entries=(k)=>list.filter(x=>x[k]&&(!x.deleted||x._sync?.pending)).map(x=>row(esc(x.number+' '+x.name)+(k==='ack'?'<p>'+esc(x.issue)+'</p>':''),btn('해제',"releaseFlag("+x.number+",'"+k+"')",'mini'))).join('')||'<p>등록된 항목이 없습니다.</p>';
  $('main').insertAdjacentHTML('beforeend','<div class="panel pad"><div class=tabs>'+tabs.map((t,i)=>btn(t,'set='+i+';render()',set===i?'on':'')).join('')+'</div>'+[
- field('원본 구글 시트 탭 주소','sheet',cfg.sheet)+'<p>시그 이미지/음원 정리 탭의 전체 주소를 붙여 넣으세요. B열 번호, C열 이름, D열 구분, E열 링크를 읽습니다.</p><p>Google API 키 '+(google?'등록됨':'미등록')+' · GitHub 토큰 '+(github?'등록됨':'미등록')+'</p>',
+ '<label><input type=checkbox id=autoDaily '+(cfg.daily?'checked':'')+'> 매일 자동 적용 (한국 시간 오전 5시 17분 예정)</label><p>해제하면 예약 실행을 건너뜁니다. 삭제 시그는 파일을 보관합니다. 예약 실행 설치가 필요합니다.</p>'+dailySummary()+field('원본 구글 시트 탭 주소','sheet',cfg.sheet)+'<p>시그 이미지/음원 정리 탭의 전체 주소를 붙여 넣으세요. B열 번호, C열 이름, D열 구분, E열 링크를 읽습니다.</p><p>Google API 키 '+(google?'등록됨':'미등록')+' · GitHub 토큰 '+(github?'등록됨':'미등록')+'</p>',
  '<h3>동기화 제외 · 모든 변경 무시</h3>'+entries('ex')+'<br><h3>확인한 오류 · 해당 문제만 숨김</h3>'+entries('ack'),
  field('금지 번호 · 기본 9개는 유지됩니다','ban',cfg.ban.join(', ')),
  '<div class=grid>'+field('WebP 너비 100~800px','width',cfg.width,'number')+field('품질 1~100','quality',cfg.quality,'number')+'</div>',
@@ -355,7 +363,7 @@ function settings(){
 function releaseFlag(n,k){run(async()=>{let rows=structuredClone(list);rows.find(x=>x.number===n)[k]=false;await commit(rows);render()})}
 function saveSettings(){run(async()=>{
  let v=structuredClone(cfg);
- if(set===0)v.sheet=$('sheet').value.trim();
+ if(set===0){v.sheet=$('sheet').value.trim();v.daily=$('autoDaily').checked;if(v.daily&&v.sheet!==cfg.sheet)throw Error('원본 변경 후 먼저 미리보기를 실행하세요.')}
  if(set===2){v.ban=[...new Set(required.concat($('ban').value.split(',').map(Number)))];if(active().some(x=>v.ban.includes(+x.bj)))throw Error('사용 중인 개인번호가 포함되어 있습니다.')}
  if(set===3){v.width=+$('width').value;v.quality=+$('quality').value}
  const r=await api('settings',{value:v,etag:settingsTag});settingsTag=r.etag;cfg=v;render();tell('설정 저장 완료')
