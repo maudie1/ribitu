@@ -706,6 +706,36 @@ h1 {
 @media (max-width: 420px) {
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+#fresh[hidden]{display:none}
+#fresh{border-left:3px solid #977332;align-items:baseline}
+#fresh strong{color:#f6deb0;letter-spacing:.03em}
+#freshList{display:flex;flex-wrap:wrap;column-gap:16px;max-height:112px;overflow:auto;min-width:0}
+#freshList button{background:none;border:0;color:#352f27;font-size:12px;font-weight:700;cursor:pointer;padding:6px 1px;text-align:left;overflow-wrap:anywhere}
+#freshList b{color:#856025;margin-right:5px;font-variant-numeric:tabular-nums}
+#freshList button:hover{text-decoration:underline}
+.card{position:relative;container-type:inline-size;scroll-margin-top:200px}
+.card:focus{outline:3px solid #b18439;outline-offset:1px}
+.freshTag{position:absolute;top:10px;left:10px;background:#241f17;color:#ffdf98;padding:3px 5px;font:bold 10px Arial;letter-spacing:.06em;pointer-events:none;border:1px solid #d1ab62}
+.fileActions{display:grid;grid-template-columns:minmax(0,1fr) 29px;min-width:0}
+.fileActions button{padding:0;min-height:31px;font-size:10px;white-space:nowrap}
+.fileActions button:first-child{border-radius:3px 0 0 3px}
+.fileActions button:last-child{border-left:0;border-radius:0 3px 3px 0;color:#745324;background:#faf7ef;display:grid;place-items:center}
+.fileActions button:last-child:hover:not(:disabled){background:#795c2d;color:white}
+.fileActions button:hover{transform:none}
+.fileActions button:disabled{opacity:.45;cursor:default}
+.fileActions button:focus-visible{outline:2px solid #996919;z-index:1}
+@container (max-width:135px){
+ .copyrow{grid-template-columns:1fr;gap:3px}
+ .fileActions{grid-template-columns:1fr 36px}
+ .fileActions button{font-size:11px;min-height:34px}
+ .freshTag{top:6px;left:6px;font-size:8px;padding:2px 3px}
+}
+@media(max-width:560px){
+ #fresh{display:block}
+ #freshList{column-gap:12px;max-height:100px}
+ #freshList button{font-size:11px;min-height:32px}
+ .guide{padding:0 2px}
+}
 </style>
 </head>
 <body>
@@ -722,23 +752,24 @@ h1 {
   </div>
 </header>
 <main>
-  <section class="hero" aria-label="더케이 외부링크 복사 페이지">
+  <section class="hero" aria-label="더케이 링크 복사 및 다운로드">
     <div class="heroin">
       <div class="kicker">K UNIV · THE K · SHOW K</div>
       <h1>LINKS</h1>
-      <p class="herosub">음원 · 이미지 외부링크 복사 전용 페이지</p>
+      <p class="herosub">음원 · 이미지 링크 복사 · 원본 다운로드</p>
     </div>
   </section>
   <section class="noticebar" id="noticeBar" aria-label="공지">
     <strong>공지</strong>
     <span id="noticeText"></span>
   </section>
+  <section id="fresh" class="noticebar" aria-label="NEW 시그" hidden><strong></strong><div id="freshList"></div></section>
   <section class="topbox">
     <div class="searchwrap">
       <input id="searchInput" type="text" placeholder="번호, 이름, 개인방송 검색" autocomplete="off" />
       <button id="searchClearBtn" class="searchclear" type="button" aria-label="검색어 지우기">×</button>
     </div>
-    <div class="guide">버튼을 누르면 링크가 복사됩니다</div>
+    <div class="guide">버튼은 링크 복사 · ↓ 원본 저장</div>
     <button id="bjSortBtn" class="sortbtn" type="button">개인 방송</button>
   </section>
   <section class="rangetabs" id="rangeTabs"></section>
@@ -1187,6 +1218,99 @@ function getFilteredData() {
   });
 }
 
+function showFresh(){
+  const fresh=document.getElementById("fresh"), list=document.getElementById("freshList");
+  const items=allData.filter(x=>x.isNew && !x.deleted);
+  fresh.hidden=!items.length;
+  fresh.querySelector("strong").textContent="NEW 시그 "+items.length+"개";
+  list.replaceChildren();
+  for(const item of items){
+    const button=document.createElement("button"), num=document.createElement("b");
+    button.type="button";
+    num.textContent=item.number;
+    button.append(num,item.name||"이름 없음");
+    button.onclick=()=>{
+      const locate=()=>document.getElementById("sig"+item.number);
+      if(!locate()){
+        currentRange="all";
+        searchInput.value="";
+        updateSearchClearButton();
+        createTabs();
+        render();
+      }
+      const target=locate();
+      if(target){
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:"start"});
+      }
+    };
+    list.append(button);
+  }
+}
+
+async function downloadOriginal(item,kind,button){
+  if(button.disabled)return;
+  button.disabled=true;
+  button.setAttribute("aria-busy","true");
+  const icon=button.firstChild;
+  button.textContent="…";
+  try{
+    const source=item[kind];
+    const params=new URLSearchParams({number:item.number,kind,file:getFileName(source)});
+    const res=await fetch("/thek/api/download?"+params,{cache:"no-store",credentials:"same-origin"});
+    if(!res.ok){
+      showToast(res.status===401?"다시 로그인해 주세요":res.status===409?"목록을 새로고침해 주세요":"원본을 받을 수 없습니다");
+      return;
+    }
+    const blob=await res.blob();
+    const h=String.fromCharCode(...new Uint8Array(await blob.slice(0,12).arrayBuffer()));
+    let ext="";
+    if(kind==="audio"){
+      if(h.startsWith("ID3") || (h.charCodeAt(0)===255 && (h.charCodeAt(1)&224)===224))ext="mp3";
+    }else if(/^GIF8[79]a/.test(h))ext="gif";
+    else if(h.startsWith("\x89PNG\r\n\x1a\n"))ext="png";
+    else if(h.startsWith("RIFF")&&h.slice(8)==="WEBP")ext="webp";
+    else if(h.startsWith("\xff\xd8\xff"))ext="jpg";
+    if(!ext)throw Error("format");
+    const type=ext==="mp3"?"audio/mpeg":ext==="jpg"?"image/jpeg":"image/"+ext;
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob.slice(0,blob.size,type));
+    a.download=getFileName(source).replace(/\.[^.]+$/,"")+"."+ext;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }catch{
+    showToast("다운로드 실패 · 원본 파일을 확인해 주세요");
+  }finally{
+    button.replaceChildren(icon);
+    button.removeAttribute("aria-busy");
+    button.disabled=false;
+  }
+}
+function fileActions(item,kind,label){
+  const group=document.createElement("div");
+  group.className="fileActions";
+  group.onclick=e=>e.stopPropagation();
+  for(const download of [false,true]){
+    const btn=document.createElement("button");
+    btn.type="button";
+    btn.className="copybtn";
+    btn.disabled=!item[kind];
+    btn.title=label+(download?" 다운로드":" 링크 복사");
+    btn.setAttribute("aria-label",item.number+" "+btn.title);
+    if(download){
+      btn.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>';
+      btn.onclick=()=>downloadOriginal(item,kind,btn);
+    }else{
+      btn.textContent=label;
+      btn.onclick=()=>copyText(item[kind],btn);
+    }
+    group.append(btn);
+  }
+  return group;
+}
+
 function render() {
   const data = getFilteredData();
   if (!data.length) {
@@ -1214,8 +1338,14 @@ function render() {
     const name = document.createElement("div");
     name.className = "name";
     name.textContent = item.name || "이름 없음";
-    if(item.isNew){const badge=document.createElement("span");badge.style.cssText="font:bold 10px Arial;background:#146449;color:white;padding:2px 4px;margin-right:4px";badge.textContent="NEW";name.prepend(badge)}
-
+    card.id="sig"+item.number;
+    card.tabIndex=-1;
+    if(item.isNew){
+      const badge=document.createElement("span");
+      badge.className="freshTag";
+      badge.textContent="NEW";
+      card.append(badge);
+    }
     const number = document.createElement("div");
     number.className = "number";
     number.textContent = item.bj ? `${item.number || "-"}개 · 개인 ${item.bj}` : `${item.number || "-"}개`;
@@ -1223,36 +1353,7 @@ function render() {
     const copyRow = document.createElement("div");
     copyRow.className = "copyrow";
 
-    const audioBtn = document.createElement("button");
-    audioBtn.className = "copybtn";
-    audioBtn.type = "button";
-    audioBtn.textContent = "음원";
-    if (item.audio) {
-      audioBtn.addEventListener("click", event => {
-        event.stopPropagation();
-        copyText(item.audio, audioBtn);
-      });
-    } else {
-      audioBtn.classList.add("disabled");
-      audioBtn.disabled = true;
-    }
-
-    const imageBtn = document.createElement("button");
-    imageBtn.className = "copybtn";
-    imageBtn.type = "button";
-    imageBtn.textContent = "이미지";
-    if (item.image) {
-      imageBtn.addEventListener("click", event => {
-        event.stopPropagation();
-        copyText(item.image, imageBtn);
-      });
-    } else {
-      imageBtn.classList.add("disabled");
-      imageBtn.disabled = true;
-    }
-
-    copyRow.appendChild(audioBtn);
-    copyRow.appendChild(imageBtn);
+    copyRow.append(fileActions(item,"audio","음원"),fileActions(item,"image","이미지"));
     card.appendChild(name);
     card.appendChild(number);
     card.appendChild(copyRow);
@@ -1289,6 +1390,7 @@ async function init() {
   try {
     allData = await fetchData();
     allData.sort((a, b) => Number(a.number || 0) - Number(b.number || 0));
+    showFresh();
     createTabs();
     render();
   } catch (err) {
