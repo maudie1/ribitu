@@ -125,9 +125,11 @@ function updateChoice(n,el,isMember){
 function tr(x){if(x.deleted&&!x._sync?.pending)return deletedRow(x);let n=x.number,d=x.deleted;return '<tr class="'+(d?'deleted':x.issue&&!x.ack?'warn':x.fresh?'fresh':'')+'"><td><input type=checkbox '+(x.fresh?'checked ':'')+(d?'disabled':'')+' onchange="find('+n+').fresh=this.checked;refresh()"></td><td>'+btn(pic(x),'play('+n+')','pic')+'</td><td><b>'+n+'</b></td><td><div class=row><input class=edit style="flex:1" value="'+esc(x.name)+'" onchange="inlineEdit('+n+',this,false)">'+(x.ex||x.issue?'<span class=pill>'+(x.ex?'제외':x.ack?'확인함':esc(x.issue))+'</span>':'')+'</div></td><td><input class="edit num" placeholder="—" value="'+(x.bj||'')+'" onchange="inlineEdit('+n+',this,true)"></td><td>'+quickSelect(x,'member')+'</td><td>'+quickSelect(x,'group')+'</td><td>'+ (x._sync?.pending?btn('보완','edit('+n+')','mini'):btn(d?'복원':'수정',d?'restore('+n+')':'edit('+n+')','mini',d?6:10))+'</td></tr>'}
 function refresh(){let top=document.querySelector('.scroll')?.scrollTop;draw();if(top)document.querySelector('.scroll').scrollTop=top}
 function clearNew(){if(confirm('전체 NEW 표시를 해제할까요?')){sets()[1].forEach(x=>x.fresh=false);draw()}}
-function valid(b,n){return !b||Number.isSafeInteger(b)&&b>0&&!cfg.ban.includes(b)&&!active().some(x=>x.number!==n&&+x.bj===b)}
-function suggest(n){if(!Number.isSafeInteger(n)||n<=0)return '';let s=String(n),b=Math.max(1,Math.floor(n/10));for(let i=s.length-1;i>=0;i--){let v=+(s.slice(0,i)+s.slice(i+1));if(v&&valid(v,n))return v}while(!valid(b,n))b++;return b}
-function inlineEdit(n,e,b){let x=find(n),v=e.value.trim();if(b){if(v&&(!/^\d+$/.test(v)||!+v||!valid(+v,n))){e.value=x.bj||'';return tell('중복, 금지 번호 또는 숫자 형식을 확인하세요.')}x.bj=+v||'';x.skip=!v}else{x.name=v||x.name;e.value=x.name}tell('상단 변경 저장을 눌러주세요.')}
+const minBj=77;
+function keptBj(rows,n,b){return b>0&&b<minBj&&rows.some(x=>!x.deleted&&+x.number===n&&+x.bj===b)}
+function valid(b,n){return !b||Number.isSafeInteger(b)&&b>=minBj&&!cfg.ban.includes(b)&&!active().some(x=>x.number!==n&&+x.bj===b)}
+function suggest(n){if(!Number.isSafeInteger(n)||n<=0)return '';let s=String(n),b=Math.max(minBj,Math.floor(n/10));for(let i=s.length-1;i>=0;i--){let v=+(s.slice(0,i)+s.slice(i+1));if(v&&valid(v,n))return v}while(!valid(b,n))b++;return b}
+function inlineEdit(n,e,b){let x=find(n),v=e.value.trim();if(b){if(v&&(!/^\d+$/.test(v)||!+v||(!valid(+v,n)&&!(+v===+x.bj&&+v<minBj)))){e.value=x.bj||'';return tell('개인번호는 77 이상이어야 합니다. 중복 및 금지 번호를 확인하세요.')}x.bj=+v||'';x.skip=!v}else{x.name=v||x.name;e.value=x.name}tell('상단 변경 저장을 눌러주세요.')}
 function restore(n,i=-1){
  const old=find(n);if(!old?.deleted)return tell('이미 사용 중인 시그 번호입니다.');
  const entries=historyOf(old),idx=i<0?entries.length-1:i;
@@ -137,7 +139,7 @@ function restore(n,i=-1){
  x._sync.archives=entries;x._sync.restoredFromArchive=true;x.deleted=false;x.fresh=false;
  const collision=!valid(+x.bj,n);if(collision){x.bj='';x.skip=true}
  const rows=list.map(v=>v===old?x:v);
- run(async()=>{await commit(rows);draw();tell(collision?'복원했습니다. 중복된 개인번호는 비웠습니다.':'복원했습니다.')})
+ run(async()=>{await commit(rows);draw();tell(collision?'복원했습니다. 사용할 수 없는 개인번호는 비웠습니다.':'복원했습니다.')})
 }
 function field(t,id,v='',type='text',attr=''){return '<label class=field>'+t+'<input type="'+type+'" id="'+id+'" value="'+esc(v)+'" '+attr+'></label>'}
 function select(t,id,arr,v){return '<label class=field>'+t+'<select id="'+id+'">'+opt(arr,v)+'</select></label>'}
@@ -229,7 +231,7 @@ function saveEdit(){
 let n=+$('en').value,b=$('eb').value.trim(),name=$('ename').value.trim(),key=$('ek').value.trim();
 if(!Number.isSafeInteger(n)||n<1||!name||!current&&find(n)&&!find(n).deleted)return tell('중복되지 않는 번호와 이름을 입력하세요.');
 if(!current&&!new RegExp('^'+n+'_[a-z][a-z0-9]*$').test(key))return tell('파일명 예시 · '+n+'_star');
-if(b&&(!/^\d+$/.test(b)||!+b||!valid(+b,n)))return tell('개인번호 중복 또는 금지 번호를 확인하세요.');
+if(b&&(!/^\d+$/.test(b)||!+b||(!valid(+b,n)&&!(current&&!current.deleted&&+current.bj===+b&&+b<minBj))))return tell('개인번호는 77 이상이어야 합니다. 중복 및 금지 번호를 확인하세요.');
 if(upload.imError||upload.auError)return tell('파일 검사 결과를 확인해 주세요.');
 if((!current||current._sync?.pending)&&!upload.pic)return tell('이미지를 선택해 주세요.');
 run(()=>manualSave(n,name,key,b))}
@@ -288,7 +290,7 @@ function validate(rows){
  const nums=new Set(),bjs=new Set(cfg.ban);
  for(const x of rows){
  if(!Number.isSafeInteger(x.number)||x.number<1||!x.name||nums.has(x.number))throw Error(x.number+'번 이름과 중복 여부를 확인하세요.');nums.add(x.number)
- if(!x.deleted&&x.bj!==''){if(!Number.isSafeInteger(+x.bj)||+x.bj<=0||bjs.has(+x.bj))throw Error(x.number+'번 개인번호를 확인하세요.');bjs.add(+x.bj)}
+ if(!x.deleted&&x.bj!==''){if(!Number.isSafeInteger(+x.bj)||(+x.bj<minBj&&!keptBj(JSON.parse(baseline||'[]'),x.number,+x.bj))||bjs.has(+x.bj))throw Error(x.number+'번 개인번호를 확인하세요. 77 이상, 중복 및 금지 번호 제외');bjs.add(+x.bj)}
  }
 }
 async function confirmFiles(work){
@@ -549,7 +551,7 @@ async function applyPlan(){
  let x=rows.find(x=>x.number===old.number);
  if(k===3){x.deleted=true;x.fresh=false;continue}
  if(k===0){
- if(!cleanName(old.number,e.key)||!e.name||e.bj!==''&&(!/^\d+$/.test(e.bj)||!+e.bj))throw Error(old.number+'번 이름, 개인번호, 영문 파일명을 확인하세요.');
+ if(!cleanName(old.number,e.key)||!e.name||e.bj!==''&&(!/^\d+$/.test(e.bj)||+e.bj<minBj))throw Error(old.number+'번 이름, 개인번호(77 이상), 영문 파일명을 확인하세요.');
  if(!x){x=structuredClone(old);rows.push(x)}
  else if(x.deleted&&!x._sync?.pending){const idx=rows.indexOf(x);x=structuredClone(old);rows[idx]=x}
  if(reserveKey(e.key,archived(x))!==e.key)throw Error(x.number+'번 파일명이 삭제 시그와 같습니다. 영문 파일명을 바꿔주세요.');
